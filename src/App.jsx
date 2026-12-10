@@ -212,6 +212,70 @@ function Dashboard({ session, onLogout }) {
     }
   }
 
+  const [editingId, setEditingId] = useState(null)
+  const [editDescription, setEditDescription] = useState('')
+  const [editAmount, setEditAmount] = useState('')
+  const [editCategoryId, setEditCategoryId] = useState('')
+  const [updatingId, setUpdatingId] = useState(null)
+  const [filterCategoryId, setFilterCategoryId] = useState('all')
+  const [filterType, setFilterType] = useState('all')
+
+  const filteredTransactions = transactions.filter((tx) => {
+    const matchesType = filterType === 'all' || tx.categories?.type === filterType
+    const matchesCategory = filterCategoryId === 'all' || String(tx.category_id) === String(filterCategoryId)
+    return matchesType && matchesCategory
+  })
+      
+
+
+
+  function startEditing(tx) {
+    setErrorMsg('')
+    setEditingId(tx.id)
+    setEditDescription(tx.description)
+    setEditAmount(String(tx.amount))
+    setEditCategoryId(tx.category_id || '')
+  }
+
+  function cancelEditing() {
+    setEditingId(null)
+    setEditDescription('')
+    setEditAmount('')
+    setEditCategoryId('')
+  }
+
+  async function handleUpdateTransaction(e, txId) {
+    e.preventDefault()
+    if (!editDescription.trim() || !editAmount) return
+
+    setUpdatingId(txId)
+    setErrorMsg('')
+
+    const { data, error } = await supabase
+      .from('transactions')
+      .update({
+        description: editDescription.trim(),
+        amount: parseFloat(editAmount),
+        category_id: editCategoryId || null
+      })
+      .eq('id', txId)
+      .eq('user_id', session.user.id)
+      .select('*, categories(name, type)')
+      .single()
+
+    if (error) {
+      setErrorMsg(error.message)
+    } else if (data) {
+      setTransactions((prev) =>
+        prev.map((tx) => (tx.id === txId ? data : tx))
+      )
+      cancelEditing()
+    }
+
+    setUpdatingId(null)
+  }
+
+
   // Calculate live totals from transactions
   const totals = transactions.reduce(
     (acc, tx) => {
@@ -293,15 +357,68 @@ function Dashboard({ session, onLogout }) {
 
       {/* TRANSACTION LIST */}
       <section>
+
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <h2 style={{ margin: 0 }}>Recent Transactions</h2>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+            {['all', 'income', 'expense'].map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setFilterType(type)}
+                style={{
+                  padding: '0.25rem 0.6rem',
+                  cursor: 'pointer',
+                  fontWeight: filterType === type ? 'bold' : 'normal'
+                }}
+              >
+                {type === 'all' ? 'All' : type === 'income' ? 'Income' : 'Expenses'}
+              </button>
+            ))}
+
+            <select
+              value={filterCategoryId}
+              onChange={(e) => setFilterCategoryId(e.target.value)}
+              aria-label="Filter by category"
+              style={{ padding: '0.25rem 0.5rem' }}
+            >
+              <option value="all">All Categories</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+
+            {(filterType !== 'all' || filterCategoryId !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterType('all')
+                  setFilterCategoryId('all')
+                }}
+                style={{ padding: '0.25rem 0.5rem', cursor: 'pointer' }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+        </div>
+        
         <h2>Recent Transactions</h2>
         {loadingData ? (
           <p>Loading your cloud data...</p>
         ) : transactions.length === 0 ? (
           <p>No transactions yet. Add your first income or expense above!</p>
+        ) : filteredTransactions.length === 0 ? (
+          <p>No transactions match the selected filters.</p>
         ) : (
           <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {transactions.map((tx) => {
+            {filteredTransactions.map((tx) => {
               const isIncome = tx.categories?.type === 'income'
+              const isEditing = editingId === tx.id
+
               return (
                 <li
                   key={tx.id}
@@ -309,32 +426,83 @@ function Dashboard({ session, onLogout }) {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    gap: '0.75rem',
                     padding: '0.75rem 1rem',
                     border: '1px solid #333',
                     borderLeft: `4px solid ${isIncome ? '#4ade80' : '#f87171'}`,
                     borderRadius: '6px'
                   }}
                 >
-                  <div>
-                    <strong>{tx.description}</strong>
-                    <div style={{ fontSize: '0.85rem', opacity: 0.75 }}>
-                      {tx.categories?.name || 'Uncategorized'} • {tx.date}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <strong style={{ color: isIncome ? '#4ade80' : '#f87171' }}>
-                      {isIncome ? '+' : '-'}${Number(tx.amount).toFixed(2)}
-                    </strong>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTransaction(tx.id)}
-                      aria-label={`Delete transaction: ${tx.description}`}
-                      style={{ padding: '0.25rem 0.5rem', cursor: 'pointer' }}
+                  {isEditing ? (
+                    <form
+                      onSubmit={(e) => handleUpdateTransaction(e, tx.id)}
+                      style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', width: '100%' }}
                     >
-                      Delete
-                    </button>
-                  </div>
+                      <input
+                        type="text"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        required
+                        style={{ flex: '2 1 150px' }}
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        value={editAmount}
+                        onChange={(e) => setEditAmount(e.target.value)}
+                        required
+                        style={{ flex: '1 1 90px' }}
+                      />
+                      <select
+                        value={editCategoryId}
+                        onChange={(e) => setEditCategoryId(e.target.value)}
+                        style={{ flex: '1 1 140px' }}
+                      >
+                        {categories.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.name} ({cat.type})
+                          </option>
+                        ))}
+                      </select>
+                      <button type="submit" disabled={updatingId === tx.id}>
+                        {updatingId === tx.id ? 'Saving...' : 'Save'}
+                      </button>
+                      <button type="button" onClick={cancelEditing}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <div>
+                        <strong>{tx.description}</strong>
+                        <div style={{ fontSize: '0.85rem', opacity: 0.75 }}>
+                          {tx.categories?.name || 'Uncategorized'} • {tx.date}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <strong style={{ color: isIncome ? '#4ade80' : '#f87171' }}>
+                          {isIncome ? '+' : '-'}${Number(tx.amount).toFixed(2)}
+                        </strong>
+                        <button
+                          type="button"
+                          onClick={() => startEditing(tx)}
+                          style={{ padding: '0.25rem 0.5rem', cursor: 'pointer' }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteTransaction(tx.id)}
+                          aria-label={`Delete transaction: ${tx.description}`}
+                          style={{ padding: '0.25rem 0.5rem', cursor: 'pointer' }}
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </li>
               )
             })}
@@ -345,4 +513,4 @@ function Dashboard({ session, onLogout }) {
   )
 }
 
-export default App
+export default App    
