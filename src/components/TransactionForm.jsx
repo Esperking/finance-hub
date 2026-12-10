@@ -13,7 +13,16 @@ function TransactionForm({
   return (
     <form
       onSubmit={onSubmit}
-      style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '2rem' }}
+      style={{
+        display: 'flex',
+        gap: '0.6rem',
+        flexWrap: 'wrap',
+        marginBottom: '2rem',
+        padding: '1rem',
+        backgroundColor: 'var(--surface-charcoal)',
+        border: '2px solid var(--gold-muted)',
+        borderRadius: '10px'
+      }}
     >
       <input
         type="text"
@@ -31,12 +40,12 @@ function TransactionForm({
         value={amount}
         onChange={(e) => onAmountChange(e.target.value)}
         required
-        style={{ flex: '1 1 100px' }}
+        style={{ flex: '1 1 110px', fontVariantNumeric: 'tabular-nums' }}
       />
       <select
         value={categoryId}
         onChange={(e) => onCategoryChange(e.target.value)}
-        style={{ flex: '1 1 150px' }}
+        style={{ flex: '1 1 160px' }}
       >
         {categories.map((cat) => (
           <option key={cat.id} value={cat.id}>
